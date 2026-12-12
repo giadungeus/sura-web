@@ -450,6 +450,11 @@ export const MIGRATIONS: string[] = [
     AND NOT EXISTS (SELECT 1 FROM products p WHERE p.category_id = categories.id)
     AND NOT EXISTS (SELECT 1 FROM categories c WHERE c.parent_id = categories.id);
   `,
+  // v13: ảnh riêng cho từng biến thể (SKU). CHỈ thêm cột, mặc định NULL = dùng ảnh đại diện; giá, kho, SKU, ảnh giữ nguyên.
+  // Ảnh bị xoá hẳn → NULL. Ảnh bị gỡ khỏi sản phẩm (product_id đổi) được bỏ qua lúc đọc.
+  `
+  ALTER TABLE product_variants ADD COLUMN image_id INTEGER REFERENCES product_images(id) ON DELETE SET NULL;
+  `,
 ];
 
 export function migrate(db: DatabaseSync): void {

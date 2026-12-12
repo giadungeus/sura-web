@@ -6,6 +6,7 @@ import { ExternalLink, Loader2, Maximize2, Play, X } from "lucide-react";
 import { embedUrl, platformLabel, type ProductVideo } from "@/lib/product-video";
 import { YT_STATE, loadYouTubeApi, type YTPlayer } from "@/lib/youtube-player-api";
 import type { ProductPhoto } from "@/types";
+import { useVariantSelection } from "@/components/product/variant-selection";
 
 type Selected = { kind: "image"; index: number } | { kind: "video"; index: number };
 /** Thời gian chờ trình phát tải xong trước khi hiện hướng dẫn mở video gốc (không để khung chờ vô hạn). */
@@ -16,6 +17,8 @@ const LOAD_TIMEOUT_MS = 15_000;
  * - Mở trang: hiện ảnh đại diện. Không tải trình phát nào cho tới khi khách bấm một video (không tự phát).
  * - Khung lớn giữ tỷ lệ vuông cố định → chuyển ảnh/video không làm nhảy bố cục; video ngang/dọc giữ đúng tỷ lệ, không cắt.
  * - Chỉ MỘT trình phát tồn tại tại một thời điểm: chọn ảnh/video khác hoặc mở/đóng “Xem lớn” sẽ gỡ trình phát cũ (dừng phát).
+ * - Ảnh theo biến thể: mỗi lần khách đổi phiên bản ở khung mua, khung lớn hiện ảnh gắn cho SKU đó (quản trị → “Ảnh biến thể”);
+ *   SKU chưa gắn ảnh → ảnh đại diện (ảnh đầu). Không đoán theo tên màu. Khách vẫn bấm ảnh nhỏ/video khác bình thường.
  */
 export function ProductGallery({
   photos,
@@ -29,7 +32,28 @@ export function ProductGallery({
   /** Hiển thị khi sản phẩm chưa có ảnh. */
   placeholder?: ReactNode;
 }) {
-  const [selected, setSelected] = useState<Selected>({ kind: "image", index: 0 });
+  const variant = useVariantSelection()?.selection;
+  // Ảnh của SKU đang chọn; không gắn ảnh hoặc ảnh không còn trong bộ ảnh → ảnh đại diện.
+  const variantIndex = variant?.imageUrl ? photos.findIndex((p) => p.url === variant.imageUrl) : -1;
+  const variantSelected: Selected = { kind: "image", index: Math.max(0, variantIndex) };
+  // Lựa chọn tay của khách (bấm ảnh nhỏ/video) chỉ có hiệu lực tới lần đổi phiên bản kế tiếp (`variant.seq`).
+  const [manual, setManual] = useState<{ seq: number; selected: Selected } | null>(null);
+  const seq = variant?.seq ?? 0;
+  const selected = manual && manual.seq === seq ? manual.selected : variantSelected;
+  const setSelected = (next: Selected) => setManual({ seq, selected: next });
+
+  // Đổi phiên bản: cuộn NGANG hàng ảnh nhỏ tới ảnh đang chọn (không cuộn cả trang) để thấy rõ ảnh được đánh dấu.
+  const thumbList = useRef<HTMLUListElement>(null);
+  const variantThumb = variantSelected.index;
+  useEffect(() => {
+    const list = thumbList.current;
+    const item = list?.children[variantThumb] as HTMLElement | undefined;
+    if (!list || !item || seq === 0) return;
+    const left = item.offsetLeft - list.offsetLeft;
+    if (left < list.scrollLeft || left + item.offsetWidth > list.scrollLeft + list.clientWidth) {
+      list.scrollTo({ left: Math.max(0, left - (list.clientWidth - item.offsetWidth) / 2), behavior: "smooth" });
+    }
+  }, [seq, variantThumb]);
   /** Video đang phát trong khung lớn (chỉ sau khi khách bấm). */
   const [playing, setPlaying] = useState(false);
   const [overlay, setOverlay] = useState(false);
@@ -158,7 +182,11 @@ export function ProductGallery({
               Hình ảnh sản phẩm
             </h2>
           )}
-          <ul className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 md:mx-0 md:px-0" aria-label="Ảnh sản phẩm">
+          <ul
+            ref={thumbList}
+            className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 md:mx-0 md:px-0"
+            aria-label="Ảnh sản phẩm"
+          >
             {photos.map((p, i) => {
               const active = selected.kind === "image" && selected.index === i;
               return (

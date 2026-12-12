@@ -507,6 +507,8 @@ export type AdminVariant = {
   price: number;
   compareAtPrice: number | null;
   stock: number;
+  /** Ảnh riêng của SKU (id trong `images`); null = dùng ảnh đại diện. */
+  imageId: number | null;
 };
 
 export type AdminImage = { id: number; url: string; width: number; height: number };
@@ -565,10 +567,20 @@ export function getAdminProduct(id: string): AdminProduct | null {
   if (!p) return null;
   const variants = db
     .prepare(
-      `SELECT id, sku, options_json, price, compare_at_price, stock FROM product_variants
-       WHERE product_id = ? AND is_active = 1 ORDER BY position, id`,
+      `SELECT v.id, v.sku, v.options_json, v.price, v.compare_at_price, v.stock,
+              (SELECT i.id FROM product_images i WHERE i.id = v.image_id AND i.product_id = v.product_id) AS image_id
+       FROM product_variants v
+       WHERE v.product_id = ? AND v.is_active = 1 ORDER BY v.position, v.id`,
     )
-    .all(id) as { id: number; sku: string; options_json: string; price: number; compare_at_price: number | null; stock: number }[];
+    .all(id) as {
+    id: number;
+    sku: string;
+    options_json: string;
+    price: number;
+    compare_at_price: number | null;
+    stock: number;
+    image_id: number | null;
+  }[];
   const images = db
     .prepare(
       `SELECT id, file_name, width, height, is_primary FROM product_images
@@ -596,6 +608,7 @@ export function getAdminProduct(id: string): AdminProduct | null {
       price: v.price,
       compareAtPrice: v.compare_at_price,
       stock: v.stock,
+      imageId: v.image_id,
     })),
     images: images.map((i) => ({ id: i.id, url: imageUrl(i.file_name), width: i.width, height: i.height })),
     primaryImageId: images.find((i) => i.is_primary)?.id ?? images[0]?.id ?? null,
@@ -890,9 +903,61 @@ function writeImages(db: DatabaseSync, productId: string, imageIds: number[], pr
   // Ảnh bị bỏ ra khỏi sản phẩm: gỡ liên kết (tệp vẫn giữ để ảnh trong đơn cũ không bị mất).
   const current = db.prepare("SELECT id FROM product_images WHERE product_id = ?").all(productId) as { id: number }[];
   const unlink = db.prepare("UPDATE product_images SET product_id = NULL, is_primary = 0 WHERE id = ?");
-  for (const c of current) if (!imageIds.includes(c.id)) unlink.run(c.id);
+  // SKU đang gắn ảnh bị gỡ → bỏ gắn (về ảnh đại diện).
+  const clearVariant = db.prepare("UPDATE product_variants SET image_id = NULL WHERE product_id = ? AND image_id = ?");
+  for (const c of current) {
+    if (imageIds.includes(c.id)) continue;
+    unlink.run(c.id);
+    clearVariant.run(productId, c.id);
+  }
   const attach = db.prepare("UPDATE product_images SET product_id = ?, position = ?, is_primary = ? WHERE id = ?");
   imageIds.forEach((imgId, position) => attach.run(productId, position, imgId === primaryId ? 1 : 0, imgId));
+}
+
+// ───────────── Ảnh biến thể ─────────────
+
+/**
+ * Gắn ảnh cho từng SKU của sản phẩm (mục “Ảnh biến thể”). CHỈ ghi cột image_id của biến thể đang bán;
+ * giá, tồn kho, SKU, ảnh, nội dung giữ nguyên. Ảnh phải thuộc bộ ảnh hiện có của chính sản phẩm; null = dùng ảnh đại diện.
+ * SKU không có trong danh sách gửi lên thì giữ nguyên.
+ */
+export function saveVariantImages(productId: string, raw: unknown): SaveResult<{ changed: number }> {
+  const db = getDb();
+  if (!db.prepare("SELECT 1 FROM products WHERE id = ?").get(productId)) return { ok: false, message: "Không tìm thấy sản phẩm." };
+  const entries = Array.isArray(raw) ? raw : [];
+  if (entries.length === 0 || entries.length > MAX_VARIANTS) return { ok: false, message: "Dữ liệu gửi lên không hợp lệ." };
+
+  const variants = db
+    .prepare("SELECT id, sku, image_id FROM product_variants WHERE product_id = ? AND is_active = 1")
+    .all(productId) as { id: number; sku: string; image_id: number | null }[];
+  const bySku = new Map(variants.map((v) => [v.sku.toUpperCase(), v]));
+  const imageIds = new Set(
+    (db.prepare("SELECT id FROM product_images WHERE product_id = ?").all(productId) as { id: number }[]).map((i) => i.id),
+  );
+
+  const changes: { id: number; imageId: number | null }[] = [];
+  const seen = new Set<string>();
+  for (const e of entries) {
+    const sku = typeof e?.sku === "string" ? e.sku.trim().toUpperCase() : "";
+    const v = bySku.get(sku);
+    if (!v || seen.has(sku)) return { ok: false, message: "Danh sách SKU đã thay đổi, vui lòng tải lại trang." };
+    seen.add(sku);
+    const imageId = e.imageId === null ? null : Number(e.imageId);
+    if (imageId !== null && !(Number.isInteger(imageId) && imageIds.has(imageId)))
+      return { ok: false, message: `Ảnh chọn cho SKU ${v.sku} không còn trong bộ ảnh của sản phẩm, vui lòng tải lại trang.` };
+    if (imageId !== v.image_id) changes.push({ id: v.id, imageId });
+  }
+
+  // Không đổi dấu vết công khai (lastmod): gắn ảnh cho SKU chỉ đổi cách trình bày ảnh đã có.
+  withTransaction((tx) => {
+    const update = tx.prepare("UPDATE product_variants SET image_id = ? WHERE id = ? AND product_id = ?");
+    for (const c of changes) update.run(c.imageId, c.id, productId);
+  });
+  return {
+    ok: true,
+    message: changes.length ? `Đã lưu ảnh cho ${changes.length} SKU. Cửa hàng đã cập nhật.` : "Không có thay đổi.",
+    value: { changed: changes.length },
+  };
 }
 
 // ───────────── Xoá sản phẩm ─────────────

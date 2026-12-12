@@ -10,6 +10,7 @@ import { clipText, markupToPlainText, resolveSeo } from "@/lib/seo-text";
 import { ProductGrid } from "@/components/product/product-card";
 import { ProductImage } from "@/components/product/product-image";
 import { PurchasePanel } from "@/components/product/purchase-panel";
+import { VariantSelectionProvider } from "@/components/product/variant-selection";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { Section } from "@/components/ui/section";
 import { siteConfig } from "@/config/site";
@@ -102,6 +103,8 @@ async function ProductContent({ params }: Pick<Props, "params">) {
           ]}
         />
 
+        {/* Khung ảnh và khung mua dùng chung phiên bản đang chọn → ảnh chính đổi theo SKU. */}
+        <VariantSelectionProvider variants={product.variants}>
         <div className="mt-4 grid gap-6 md:grid-cols-2 md:gap-10">
           {product.photos.length > 0 || videos.length > 0 ? (
             <ProductGallery
@@ -149,6 +152,7 @@ async function ProductContent({ params }: Pick<Props, "params">) {
             </ul>
           </div>
         </div>
+        </VariantSelectionProvider>
 
         <div className="mt-10 grid grid-cols-1 gap-8 md:grid-cols-2 md:gap-10">
           {/* Bài mô tả đủ rộng cho ảnh và bảng; mô tả chữ thường (nhập CSV) vẫn hiển thị như trước. */}

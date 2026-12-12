@@ -8,6 +8,7 @@ import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { formatNumber } from "@/lib/format";
 import { useCartStore } from "@/store/cart";
 import type { Product, ProductVariant, SelectedOptions } from "@/types";
+import { defaultVariant, useVariantSelection } from "./variant-selection";
 
 type PanelProduct = Pick<Product, "id" | "slug" | "name" | "brand" | "optionNames" | "variants" | "image">;
 
@@ -17,6 +18,7 @@ const matches = (v: ProductVariant, selected: SelectedOptions) =>
 export function PurchasePanel({ product }: { product: PanelProduct }) {
   const router = useRouter();
   const addItem = useCartStore((s) => s.addItem);
+  const variantSelection = useVariantSelection();
 
   // Các giá trị của từng thuộc tính, theo thứ tự xuất hiện trong danh sách biến thể.
   const groups = useMemo(
@@ -28,10 +30,14 @@ export function PurchasePanel({ product }: { product: PanelProduct }) {
     [product.optionNames, product.variants],
   );
 
-  // Mặc định chọn phiên bản còn hàng đầu tiên.
-  const [selected, setSelected] = useState<SelectedOptions>(
-    () => ({ ...(product.variants.find((v) => v.stock > 0) ?? product.variants[0]).options }),
-  );
+  // Mặc định chọn phiên bản còn hàng đầu tiên (cùng quy tắc với khung ảnh).
+  const [selected, setSelected] = useState<SelectedOptions>(() => ({ ...defaultVariant(product.variants)!.options }));
+  /** Đổi một thuộc tính; báo phiên bản mới cho khung ảnh để hiện ảnh của đúng SKU. */
+  const choose = (name: string, value: string) => {
+    const next = { ...selected, [name]: value };
+    setSelected(next);
+    variantSelection?.select(product.variants.find((v) => matches(v, next)) ?? null);
+  };
   const [quantity, setQuantity] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
 
@@ -59,7 +65,8 @@ export function PurchasePanel({ product }: { product: PanelProduct }) {
         options: variant.options,
         unitPrice: variant.price,
         stock: variant.stock,
-        image: product.image,
+        // Giỏ hàng hiện ảnh của đúng SKU nếu đã gắn.
+        image: variant.imageUrl ? { ...product.image, url: variant.imageUrl } : product.image,
       },
       qty,
     );
@@ -106,7 +113,7 @@ export function PurchasePanel({ product }: { product: PanelProduct }) {
                 <button
                   key={value}
                   type="button"
-                  onClick={() => setSelected((prev) => ({ ...prev, [group.name]: value }))}
+                  onClick={() => choose(group.name, value)}
                   aria-pressed={active}
                   title={state === "soldout" ? "Hết hàng" : state === "none" ? "Không có với lựa chọn hiện tại" : undefined}
                   className={`min-w-12 rounded-xl border px-3.5 py-2 text-sm transition ${

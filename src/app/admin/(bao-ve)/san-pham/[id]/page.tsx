@@ -11,6 +11,7 @@ import { getProductDraftInfo } from "@/lib/server/package/service";
 import { getPreviewContext } from "@/lib/server/site-content";
 import { ProductForm } from "../product-form";
 import { ProductDraftBox } from "./product-draft";
+import { VariantImages } from "./variant-images";
 import { PackageImportClient } from "../../nhap-goi/package-client";
 
 export const metadata: Metadata = { title: "Sửa sản phẩm" };
@@ -113,6 +114,16 @@ async function Content({ params, searchParams }: Props) {
       {/* key: dựng lại form từ dữ liệu mới nhất sau mỗi lần lưu/ẩn/hiện. */}
       {draft && <ProductDraftBox productId={product.id} draft={draft} vars={vars} hiddenPaths={hiddenPaths} />}
       <ProductForm key={product.updatedAt} categories={categories} initial={product} vars={vars} hiddenPaths={hiddenPaths} />
+      {/* Ảnh theo SKU: chỉ cần khi có nhiều phiên bản. key: dựng lại khi sản phẩm/bộ ảnh đổi (lưu ảnh biến thể thì không, để giữ thông báo). */}
+      {product.variants.length > 1 && (
+        <VariantImages
+          key={`${product.updatedAt}|${product.images.map((i) => i.id).join(",")}`}
+          productId={product.id}
+          variants={product.variants}
+          images={product.images}
+          primaryImageId={product.primaryImageId}
+        />
+      )}
       <DeleteSection
         action={deleteProductAction}
         id={product.id}

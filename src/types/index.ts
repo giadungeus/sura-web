@@ -132,6 +132,8 @@ export type ProductVariant = {
   price: number;
   compareAtPrice?: number;
   stock: number;
+  /** Ảnh riêng của SKU (một ảnh trong `photos` của sản phẩm); không có = dùng ảnh đại diện. */
+  imageUrl?: string;
 };
 
 /** Sản phẩm hiển thị ở cửa hàng (đọc từ CSDL). */

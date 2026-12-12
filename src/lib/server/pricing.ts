@@ -78,8 +78,12 @@ export function findVariantForSale(db: DatabaseSync, productId: string, options:
     .prepare(
       `SELECT v.id, v.sku, v.price, v.stock, v.options_json, p.id AS product_id, p.slug, p.name, p.brand,
               p.placeholder_tone, p.placeholder_icon,
-              (SELECT file_name FROM product_images i WHERE i.product_id = p.id
-                 ORDER BY is_primary DESC, position, id LIMIT 1) AS image_file
+              -- Ảnh riêng của SKU (nếu còn thuộc sản phẩm), không có thì ảnh đại diện.
+              COALESCE(
+                (SELECT file_name FROM product_images i WHERE i.id = v.image_id AND i.product_id = p.id),
+                (SELECT file_name FROM product_images i WHERE i.product_id = p.id
+                   ORDER BY is_primary DESC, position, id LIMIT 1)
+              ) AS image_file
        FROM product_variants v JOIN products p ON p.id = v.product_id
        WHERE v.product_id = ? AND v.options_key = ? AND v.is_active = 1`,
     )

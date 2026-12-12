@@ -12,6 +12,7 @@ import {
   recordUploadedImage,
   saveCategory,
   saveProduct,
+  saveVariantImages,
   setCategoryVisibility,
   setProductVisibility,
   type AdminImage,
@@ -103,6 +104,23 @@ export async function saveProductAction(_prev: FormState, formData: FormData): P
   // Ảnh bìa video bị thay/xoá: chỉ xoá tệp sau khi CSDL đã lưu xong.
   for (const f of result.value.discardFiles) await discardStoredImage(f);
   redirect(`/admin/san-pham/${result.value.id}?da-luu=1`);
+}
+
+/** Mục “Ảnh biến thể”: gắn một ảnh trong bộ ảnh hiện có cho từng SKU (chỉ ghi ảnh của SKU). */
+export async function saveVariantImagesAction(
+  productId: string,
+  entries: { sku: string; imageId: number | null }[],
+): Promise<{ ok: boolean; message: string }> {
+  await requireAdmin(PRODUCT_ID.test(productId) ? `/admin/san-pham/${productId}` : "/admin/san-pham");
+  if (!PRODUCT_ID.test(productId)) return { ok: false, message: "Sản phẩm không hợp lệ." };
+  try {
+    const r = saveVariantImages(productId, entries);
+    if (r.ok) refresh();
+    return { ok: r.ok, message: r.message };
+  } catch (error) {
+    console.error("[admin] Lỗi lưu ảnh biến thể:", error instanceof Error ? error.message : error);
+    return { ok: false, message: "Không lưu được do lỗi hệ thống. Chưa có gì thay đổi." };
+  }
 }
 
 /** Xoá hẳn sản phẩm chưa có đơn hàng (xem điều kiện trong deleteProduct). */

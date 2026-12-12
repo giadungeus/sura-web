@@ -75,9 +75,10 @@ type VariantRow = {
   price: number;
   compare_at_price: number | null;
   stock: number;
+  image_id: number | null;
 };
 
-type ImageRow = { product_id: string; file_name: string; width: number; height: number; alt: string | null };
+type ImageRow = { id: number; product_id: string; file_name: string; width: number; height: number; alt: string | null };
 
 const parse = <T>(json: string, fallback: T): T => {
   try {
@@ -151,17 +152,23 @@ const loadCatalog = cache(async (): Promise<Catalog> => {
   );
   const variantRows = db
     .prepare(
-      `SELECT id, product_id, sku, options_json, price, compare_at_price, stock
+      `SELECT id, product_id, sku, options_json, price, compare_at_price, stock, image_id
        FROM product_variants WHERE is_active = 1 ORDER BY position, id`,
     )
     .all() as VariantRow[];
   const imageRows = db
     .prepare(
-      `SELECT product_id, file_name, width, height, alt FROM product_images
+      `SELECT id, product_id, file_name, width, height, alt FROM product_images
        WHERE product_id IS NOT NULL ORDER BY is_primary DESC, position, id`,
     )
     .all() as ImageRow[];
 
+  // Ảnh gắn cho SKU chỉ dùng khi ảnh vẫn thuộc đúng sản phẩm đó (ảnh đã gỡ khỏi sản phẩm thì bỏ qua).
+  const imageById = new Map(imageRows.map((img) => [img.id, img]));
+  const variantImageUrl = (v: VariantRow) => {
+    const img = v.image_id === null ? undefined : imageById.get(v.image_id);
+    return img && img.product_id === v.product_id ? imageUrl(img.file_name) : undefined;
+  };
   const variantsByProduct = new Map<string, ProductVariant[]>();
   for (const v of variantRows) {
     const list = variantsByProduct.get(v.product_id) ?? [];
@@ -172,6 +179,7 @@ const loadCatalog = cache(async (): Promise<Catalog> => {
       price: v.price,
       compareAtPrice: v.compare_at_price ?? undefined,
       stock: v.stock,
+      imageUrl: variantImageUrl(v),
     });
     variantsByProduct.set(v.product_id, list);
   }
