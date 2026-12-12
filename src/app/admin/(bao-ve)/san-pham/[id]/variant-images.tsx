@@ -62,7 +62,8 @@ export function VariantImages({
             const name = `anh-sku-${v.id}`;
             return (
               <li key={v.id} className="py-3 first:pt-0 last:pb-0">
-                <fieldset>
+                {/* min-w-0: fieldset mặc định rộng theo nội dung → hàng ảnh không cuộn, trang điện thoại bị tràn ngang. */}
+                <fieldset className="min-w-0">
                   <legend className="mb-2 text-sm">
                     <span className="font-medium">{variantLabel(v)}</span>{" "}
                     <span className="text-neutral-500">— {v.sku}</span>
