@@ -1,6 +1,8 @@
 "use server";
 
 import { cookies } from "next/headers";
+import { after } from "next/server";
+import { sendOrderNotification } from "@/lib/server/order-mail";
 import { validateCustomer } from "@/lib/checkout/customer";
 import type { PlaceOrderResult, QuoteResult } from "@/lib/checkout/types";
 import {
@@ -97,7 +99,7 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
       };
     }
 
-    const { code } = createOrder({
+    const { code, created } = createOrder({
       idempotencyKey,
       customer: customer.value,
       lines: quote.lines,
@@ -105,6 +107,9 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
       shippingFee: quote.shippingFee,
       total: quote.total,
     });
+
+    // Báo chủ shop qua email SAU khi trả kết quả cho khách: chậm/lỗi gửi thư không làm chậm hay hỏng việc đặt hàng.
+    if (created) after(() => sendOrderNotification(code));
 
     await grantOrderAccess(code);
     return { ok: true, code };

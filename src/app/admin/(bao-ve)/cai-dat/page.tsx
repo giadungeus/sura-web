@@ -5,6 +5,7 @@ import { formatDateTime } from "@/lib/format-date";
 import { requireAdmin } from "@/lib/server/admin-auth";
 import { getSettingsForAdmin } from "@/lib/server/site-content";
 import { ChatbotSection } from "./chatbot-section";
+import { OrderMailSection } from "./order-mail-section";
 import { SettingsForm } from "./settings-form";
 
 export const metadata: Metadata = { title: "Cài đặt website" };
@@ -38,6 +39,7 @@ async function Content() {
         </p>
       )}
       <SettingsForm initial={values} />
+      <OrderMailSection />
       <ChatbotSection />
       <section className="space-y-2 rounded-2xl border border-neutral-200 bg-white p-4 text-sm sm:p-5">
         <h2 className="font-semibold">Giao hàng và thanh toán (không sửa tại đây)</h2>
